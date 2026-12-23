@@ -18,7 +18,7 @@ NONE,MENU,EXIT,F,DOWN,STAR=19,10,13,15,12,14
 ADC,GPIO,RCC,DMA,DAC=0x40012400,0x50000000,0x40021000,0x40020000,0x40007400
 
 
-def run(path,offsets,mode='workflow',free=2048,fail_leaf=None,rate=4):
+def run(path,offsets,mode='workflow',free=2048,fail_leaf=None,rate=4,modulation=0):
     root,leaves,win_off,win_size,symbols=inspect(path)
     uc=Uc(UC_ARCH_ARM,UC_MODE_THUMB|UC_MODE_MCLASS)
     uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M0)
@@ -37,6 +37,7 @@ def run(path,offsets,mode='workflow',free=2048,fail_leaf=None,rate=4):
     flash=bytearray(b'\xff'*0x200000)
     mark=struct.pack('<4sIIIBBBB',b'FMP3',0,0x1d800,0x12345678,0,255,0,255)
     flash[0x100000:0x100018]=mark+struct.pack('<I',zlib.crc32(mark))
+    radio_frequency=11900000 if modulation else 14500000
     if mode=='browse':
         for base,count in ((0xa0000,2),(0x40000,1)):
             head=struct.pack('<8I',0x334d5256,3,base,base+0x2000,0xa00,48,4000,1)
@@ -79,7 +80,7 @@ def run(path,offsets,mode='workflow',free=2048,fail_leaf=None,rate=4):
     if mode=='adc-mode': regs[ADC+8]|=0x100
     for page in {address&~4095 for address in (*regs,ADC+0x50)}: uc.mem_map(page,4096)
     now=0; current=-1; carrier=False; capture=False; audible=False
-    samples=played=emitted=0; programs=[]; erases=[]; loads=[]; texts=[]
+    samples=played=emitted=0; programs=[]; erases=[]; loads=[]; texts=[]; capture_af=[]
     returned=False; low=STACK
     sample_ticks=[]; dac_ticks=[]; pcm=[]
     period={4:12000,6:8000,8:6000}[rate]
@@ -127,7 +128,7 @@ def run(path,offsets,mode='workflow',free=2048,fail_leaf=None,rate=4):
         machine.mem_write(address,struct.pack('<I',val))
 
     def callback(machine,address,size,data):
-        nonlocal now,current,carrier,capture,audible,played,emitted,returned,low,persisted_rate
+        nonlocal now,current,carrier,capture,audible,played,emitted,returned,low,persisted_rate,radio_frequency
         sp=machine.reg_read(UC_ARM_REG_SP)
         assert sp>=STACK-free, f'stack limit exceeded {STACK-sp} > {free}'
         low=min(low,sp)
@@ -158,9 +159,11 @@ def run(path,offsets,mode='workflow',free=2048,fail_leaf=None,rate=4):
                 current=a; ret=1
         elif name=='cycles_48mhz': ret=now&0xffffffff; now+=500
         elif name=='delay_ms': now+=a*48000
-        elif name=='rx_freq': ret=14500000
-        elif name=='draw_frequency': assert (a,b,c)==(14500000,0,0)
-        elif name=='beam_get': machine.mem_write(a,bytes(44))
+        elif name=='rx_freq': ret=radio_frequency
+        elif name=='draw_frequency': assert (a,b,c)==(radio_frequency,0,0)
+        elif name=='beam_get':
+            channel=bytearray(44); channel[12]=modulation  # app_beam_channel_t.modulation
+            machine.mem_write(a,bytes(channel))
         elif name=='bk_read': assert a==0x0c; ret=2 if carrier else 0
         elif name=='audio_path':
             if current==10:
@@ -171,13 +174,17 @@ def run(path,offsets,mode='workflow',free=2048,fail_leaf=None,rate=4):
             capture=True; regs[GPIO]|=3<<8; regs[DAC]=0x3f
         elif name=='af_capture_close': assert capture; capture=False
         elif name=='rssi_dbm': ret=-93
+        elif name=='set_af':
+            if capture:
+                capture_af.append(a)
+                assert a in (0,1), f'capture AF selector must be FM or muted, got {a}'
         elif name=='print_tiny':
             assert c+6<=56 and b<128 and d==0
             text=cstring(a); assert b+len(text)*4<=128, (text,b)
             assert struct.unpack('<I',machine.mem_read(sp,4))[0]==1
             assert 'EXIT' not in text
             if text=='-93dBm': assert (b,c)==(104,0)
-            if text=='FM': assert (b,c)==(103,8)
+            if text in ('FM','AM'): assert (b,c)==(103,8)
             texts.append(text)
         elif name=='print_bold':
             text=cstring(a); assert 'EXIT' not in text
@@ -211,6 +218,10 @@ def run(path,offsets,mode='workflow',free=2048,fail_leaf=None,rate=4):
                         persisted_rate=struct.unpack_from('<I',flash,0xa1018)[0]
                         assert persisted_rate==rate*1000
                         assert struct.unpack_from('<I',flash,0xa2810)[0]==persisted_rate
+                        assert struct.unpack_from('<II',flash,0xa1000)==(0x344d5256,4)
+                        assert struct.unpack_from('<II',flash,0xa2800)==(0x34435256,4)
+                        assert struct.unpack_from('<I',flash,0xa2820)[0]==modulation
+                        assert zlib.crc32(flash[0xa2800:0xa2824])==struct.unpack_from('<I',flash,0xa2824)[0]
                     erases.append(at); flash[at:at+4096]=b'\xff'*4096
                 else:
                     assert n and at%256==0 and flash[at:at+n]==b'\xff'*n
@@ -233,10 +244,11 @@ def run(path,offsets,mode='workflow',free=2048,fail_leaf=None,rate=4):
     assert flash[:0xa1000]==before[:0xa1000] and flash[0xc0000:]==before[0xc0000:]
     if mode=='workflow':
         assert samples==4096 and emitted==4096 and played==1
+        assert 1 in capture_af
         assert len(erases)==62 and len(programs)==12
         assert set(loads)==set(range(11))
         assert 'CLEARED' in texts and 'PLAY OK' in texts
-        assert 'Rx Recorder' in texts and 'FM' in texts and '-93dBm' in texts and f'{rate}kHz' in texts
+        assert 'Rx Recorder' in texts and ('AM' if modulation else 'FM') in texts and '-93dBm' in texts and f'{rate}kHz' in texts
         assert 'RECORDING' in texts and 'SAVING' in texts and 'PLAYING' in texts
         assert texts.index('RECORDING')<texts.index('SAVING',texts.index('RECORDING'))
         assert persisted_rate==rate*1000
@@ -252,14 +264,15 @@ def run(path,offsets,mode='workflow',free=2048,fail_leaf=None,rate=4):
     else:
         assert not programs and not erases
         assert ('LOW RAM' if mode=='low' else 'LEAF LOAD FAILED') in texts
-    print(f'paged exact Thumb {mode}/{rate}k: {len(loads)} loads, {STACK-low} B observed stack, {samples} ADC/{emitted} DAC samples')
+    print(f'paged exact Thumb {mode}/{rate}k/{"AM" if modulation else "FM"}: {len(loads)} loads, {STACK-low} B observed stack, {samples} ADC/{emitted} DAC samples')
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('build',type=Path);args=parser.parse_args()
     raw=(args.build/'abi.bin').read_bytes(); offsets=struct.unpack('<'+'H'*(len(raw)//2),raw)
     for rate in (4,6,8):
-        run(args.build/'RecorderV8.app',offsets,'workflow',free=1536,rate=rate)
+        for modulation in (0,1):
+            run(args.build/'RecorderV8.app',offsets,'workflow',free=1536,rate=rate,modulation=modulation)
     run(args.build/'RecorderV8.app',offsets,'browse',free=1536)
     run(args.build/'RecorderV8.app',offsets,'adc-mode',free=1536)
     run(args.build/'RecorderV8.app',offsets,'low',free=1024)

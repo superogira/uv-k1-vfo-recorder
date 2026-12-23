@@ -31,7 +31,7 @@ def build(out, cross, python):
         subprocess.run([cross+'objcopy', '-O', 'binary', '-j', section, str(elf),
                         str(out/(name+'.bin'))], check=True)
     command = [python, '-I', 'v8/sdk/pack_app.py', str(out/'root.bin'), str(out/'RecorderV8.app'),
-               '--name', 'Rx Recorder', '--ver', '0.2.6', '--api-min', '5',
+               '--name', 'Rx Recorder', '--ver', '0.2.7', '--api-min', '5',
                '--vma', '0x20000280', '--require', 'sysinfo', '--require', 'beam2',
                '--require', 'flashrw', '--win-size', '0x580']
     for name in LEAVES:

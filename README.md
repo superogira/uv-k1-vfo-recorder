@@ -1,14 +1,14 @@
 # Rx Recorder
 
-**Rx Recorder 0.2.6** records FM receiver audio on a Quansheng UV-K1 running **F4HWN Fusion v8.0.0**. One installed app provides **Record**, **Library** and **Clear** from a shared menu.
+**Rx Recorder 0.2.7** records FM and AM receiver audio, including AM airband voice, on a Quansheng UV-K1 running **F4HWN Fusion v8.0.0**. One installed app provides **Record**, **Library** and **Clear** from a shared menu.
 
-[Download the installation ZIP](dist/0.2.6/RxRecorder-install.zip) · [Download the app](dist/0.2.6/RecorderV8.app) · [SHA256 checksums](dist/0.2.6/SHA256SUMS)
+[Download the installation ZIP](dist/0.2.7/RxRecorder-install.zip) · [Download the app](dist/0.2.7/RecorderV8.app) · [SHA256 checksums](dist/0.2.7/SHA256SUMS)
 
 ## Compatibility
 
 - Required firmware is **F4HWN Fusion v8.0.0**, running from **Main / SLOT M**.
 - Hardware testing has been performed only on **UV-K1**. UV-K5 V3 and other models remain untested because the developer has no devices available for testing them.
-- Recording, playback and clearing have user-confirmed UV-K1 hardware results. The latest name, menu separator and RSSI placement have passed simulation and await physical-screen confirmation.
+- FM recording, playback and clearing have user-confirmed UV-K1 hardware results. A user has also tested version 0.2.7 on UV-K1 and confirmed that AM recording works. Native and Thumb tests cover both modes at 4/6/8 kHz. Calibrated audio-level, frequency-response and timing measurements remain pending.
 - The app uses the firmware's API 5 Flash service, header version 2 and paged-app loader.
 
 [F4HWN Fusion v8.0.0](https://github.com/armel/uv-k1-k5v3-firmware-custom/releases/tag/v8.0.0)
@@ -25,7 +25,7 @@ Recording and clearing consume NOR Flash program/erase cycles and may shorten th
 
 1. Use UV Studio compatible with Fusion v8.0.0 and complete the firmware's required asset installation.
 2. Extract `RxRecorder-install.zip` and install `RecorderV8.app` through **UV Studio → Apps**.
-3. Disconnect USB and tune the main VFO to an FM signal with carrier squelch enabled.
+3. Disconnect USB, tune the main VFO to the desired frequency, select **FM** or **AM** in the radio, and enable carrier squelch. Select AM for airband voice.
 4. Open **Rx Recorder** from the firmware Apps list.
 
 Use the app's three modes together to record, check and play saved audio, then clear slots for reuse.
@@ -50,7 +50,7 @@ The ten selections are S1–S1, S1–S2, S1–S3, S1–S4, S2–S2, S2–S3, S2�
 
 Record shows the large frequency, modulation, selected range, active slot, chunk count and rate. RSSI appears in the top-right corner above modulation, for example `-93dBm` above `FM`. States include `PAUSED`, `ARM / WAIT`, `RECORDING`, `SAVING` and `FULL`.
 
-Recording supports **FM**. The screen also identifies a tuned AM/USB VFO, and recording preflight requires FM. RSSI updates while waiting between chunks. During capture the screen holds the latest reading to preserve sampling timing.
+Recording follows the VFO's **FM** or **AM** modulation, including AM voice in the airband. Set the mode in the radio before opening the app. Each chunk stores its frequency and modulation, and a change to either during capture or before saving causes refusal of that chunk. Other modulation modes display `FM/AM ONLY`. RSSI updates while waiting between chunks. During capture the screen holds the latest reading to preserve sampling timing.
 
 ### Library
 
@@ -61,7 +61,7 @@ Opening Library or changing slots with **UP/DOWN** triggers a read-only validati
 - Between chunks, a new **MENU** press stops playback and F changes gain.
 - **EXIT** returns to the app menu.
 
-Playback shows the saved frequency, FM, sample rate, gain and chunk position. A blank slot displays `NO CLIP`. Invalid recorder contents display `INVALID DATA`. Start with a low speaker volume when using LOUD.
+Playback shows the saved frequency, AM/FM modulation, sample rate, gain and chunk position. Library displays the first chunk's modulation after browsing and follows each chunk during playback. Existing VRM3 recordings are identified as FM. A blank slot displays `NO CLIP`. Invalid recorder contents display `INVALID DATA`. Start with a low speaker volume when using LOUD.
 
 ### Clear
 
@@ -83,15 +83,25 @@ The setting selects the sample rate. The ADC supplies 12-bit samples, which are 
 
 Higher rates can retain more high-frequency detail and fill the audio capacity faster. Analogue filtering and subjective quality at 6/8 kHz still require measurement on hardware.
 
-### Recording gaps
+### Why recordings can stutter or sound discontinuous
 
-Capture runs into RAM, then stops while the app validates the destination, writes Flash and loads the next leaf. Audio can be missed at these boundaries. Playback also loads and prepares audio between chunks. The stored audio therefore has gaps and may sound discontinuous.
+**This version records in separate chunks and can lose incoming audio between chunks.** This applies to both FM and AM, even while the received signal stays strong and squelch remains open.
 
-Squelch is checked before each chunk. An already-started chunk completes before the next carrier check. The table gives captured-audio capacity, and elapsed time also includes waiting and saving.
+The app repeats the following sequence for each chunk.
+
+1. Capture 4,096 samples into the shared 2 KiB ADPCM buffer in RAM. This takes 1.024 seconds at 4 kHz, about 0.683 seconds at 6 kHz, or 0.512 seconds at 8 kHz.
+2. Stop acquisition and restore the audio hardware, then check the destination and write the audio, metadata and commit to Flash with readback verification.
+3. Load the next required code leaf and prepare the capture hardware for the next chunk.
+
+During steps 2 and 3, incoming audio is lost because acquisition is stopped. A word or syllable that crosses a boundary can be shortened or missing when the recording is played, producing a chopped or stuttering sound. Library playback also pauses to load and prepare each next chunk, which can add audible interruptions.
+
+The app's 4 KiB overlay holds resident state, a shared 2 KiB audio buffer and a window for paged code. The current implementation alternates capture, saving and code loading within that budget. Continuous recording would require acquisition that keeps running during storage work, additional buffering and verification of Flash latency and buffer overruns on hardware. Gap duration has not been measured on the radio.
+
+Selecting 6 or 8 kHz changes audio detail, chunk duration and capacity. Every rate uses this chunked workflow. Squelch is checked before each chunk, and an already-started chunk completes before the next carrier check. The capacity table gives captured-audio time, while elapsed time also includes waiting and saving.
 
 ## Storage
 
-Audio uses **firmware slots S1–S4** in the VRM3 format.
+Audio uses **firmware slots S1–S4**. New recordings use **VRM4/VRC4**, which stores AM/FM modulation in each chunk's CRC-protected metadata. Library and Clear also accept existing **VRM3/VRC3** FM recordings. Apps from version 0.2.6 and earlier require an update to read or clear VRM4 data.
 
 | Slot | Physical range | Size |
 |---|---|---:|
@@ -114,9 +124,9 @@ The installed app occupies four app-pool pages, totaling **16 KiB**. Audio stora
 |---|---|
 | `LOW RAM` | Available stack is below the requirement displayed on screen. |
 | `LEAF LOAD FAILED` | A paged code leaf could not be loaded or validated. |
-| `FM ONLY` | Select an FM VFO before recording. |
+| `FM/AM ONLY` | Select an FM or AM VFO with a valid receive frequency before recording. |
 | `ADC CLOCK`, `ADC MODE`, `ADC BUSY`, `DAC BUSY`, `AF OPEN` | Capture prerequisites or audio ownership checks failed. |
-| `ADC SAMPLE`, `CAP TIME`, `FREQ CHANGED` | Capture failed or the tuned frequency changed. |
+| `ADC SAMPLE`, `CAP TIME`, `VFO CHANGED` | Capture failed or the tuned frequency/modulation changed. |
 | `SLOT CHECK`, `WRITE CHECK`, `ERASE CHECK` | Storage checks refused an operation or its validation failed. |
 | `INVALID DATA`, `BLOCKED` | Saved data failed validation for playback or clearing. |
 | `FLASH! REBOOT` | A Flash mutation or readback failed, and the app deliberately halted. |
@@ -139,7 +149,7 @@ The app is produced at `build-rx-recorder/paged/RecorderV8.app`. Running `make` 
 
 The app uses a persistent root and eleven mutually exclusive leaves within a 4 KiB overlay. The root owns the shared audio buffer. Each leaf is checked before execution. The build checks root/BSS/window boundaries, cross-leaf references, package and leaf CRCs, ABI requirements and unresolved symbols.
 
-Native tests cover 4/6/8 kHz capture/playback/clear timing, automatic Library counts, pixel-row clearing, CRC/rate consistency, full two-slot rollover, protected areas and Flash errors. Thumb tests execute the actual packaged root and leaf bytes through all three sample rates, browsing, held EXIT, low-memory and leaf-load failure cases. Observed app stack use is 688 bytes in the tested paths, excluding resident callbacks and interrupt frames. Hardware timing, stack margin, analogue filtering and power-loss recovery still require physical validation.
+Native tests cover FM/AM capture, playback and clearing at 4/6/8 kHz, legacy VRM3 playback/clearing, per-chunk modulation display, mode/version/CRC validation, VFO changes, automatic Library counts, pixel-row clearing, full two-slot rollover, protected areas and Flash errors. Thumb tests execute the actual packaged root and leaf bytes through both modulations and all three sample rates, legacy browsing, held EXIT, low-memory and leaf-load failure cases. Observed app stack use is 696 bytes in the tested paths, excluding resident callbacks and interrupt frames. User testing confirms basic FM and AM operation on UV-K1. Calibrated hardware timing, stack margin, audio-level and frequency-response measurements, detailed squelch testing and power-loss recovery validation remain pending.
 
 [Developer build notes](v8/README.md)
 

@@ -12,7 +12,7 @@ typedef struct {
     uint16_t next;
     uint16_t count;
     uint8_t menu,slot,first,last,range,gain,phase,job,previous,error;
-    uint8_t rate,record_rate;
+    uint8_t rate,record_rate,version,modulation;
     uint16_t detail;
     _Alignas(4) uint8_t audio[RB_PAYLOAD_BYTES];
 } rec_state_t;
@@ -25,8 +25,8 @@ enum {
 enum { PH_SELECT, PH_CONFIRM, PH_IDLE, PH_ARMED, PH_FULL, PH_FAILED,
        PH_DONE, PH_PLAY_NEXT, PH_EMPTY };
 enum { JOB_PREPARE, JOB_APPEND, JOB_NEXT_SLOT, JOB_CLEAR, JOB_BROWSE };
-enum { ERR_NONE, ERR_FM, ERR_ADC_CLOCK, ERR_ADC_MODE, ERR_ADC_BUSY,
-       ERR_DAC, ERR_AF_OPEN, ERR_ADC_SAMPLE, ERR_CAPTURE_TIME, ERR_FREQUENCY,
+enum { ERR_NONE, ERR_MODULATION, ERR_ADC_CLOCK, ERR_ADC_MODE, ERR_ADC_BUSY,
+       ERR_DAC, ERR_AF_OPEN, ERR_ADC_SAMPLE, ERR_CAPTURE_TIME, ERR_TUNING,
        ERR_SLOT, ERR_PROGRAM, ERR_ERASE };
 
 #ifndef REC_LEAF_ENTRY
@@ -121,12 +121,13 @@ static inline void rec_signal(rec_state_t *s)
     else rec_tiny(s->api,"--dBm",108,0);
 }
 
-static inline uint32_t rec_fm(const app_api_t *a)
+static inline uint32_t rec_receive(const app_api_t *a,uint8_t *modulation)
 {
     app_beam_channel_t ch;
     ch.modulation=255;
     a->beam_get(&ch);
+    *modulation=ch.modulation;
     uint32_t f=a->rx_freq();
-    return !ch.modulation && f && f<RB_FREQ_LIMIT?f:0;
+    return ch.modulation<=RB_MOD_AM && f && f<RB_FREQ_LIMIT?f:0;
 }
 #endif

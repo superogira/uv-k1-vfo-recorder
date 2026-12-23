@@ -4,8 +4,8 @@ LEAF_ENTRY unsigned REC_LEAF_ENTRY(rec_state_t *s)
 {
     static const uint8_t ranges[]={0x11,0x12,0x13,0x14,0x22,0x23,0x24,0x33,0x34,0x44};
     static const char *states[]={"SELECT FW. SLOT","ERASE RANGE?","PAUSED","ARM / WAIT","FULL","STOP","DONE"};
-    static const char *errors[]={"STOP","FM ONLY","ADC CLOCK","ADC MODE","ADC BUSY",
-        "DAC BUSY","AF OPEN","ADC SAMPLE","CAP TIME","FREQ CHANGED",
+    static const char *errors[]={"STOP","FM/AM ONLY","ADC CLOCK","ADC MODE","ADC BUSY",
+        "DAC BUSY","AF OPEN","ADC SAMPLE","CAP TIME","VFO CHANGED",
         "SLOT CHECK","WRITE CHECK","ERASE CHECK"};
     const app_api_t *a=s->api;
     for (;;) {
@@ -41,8 +41,8 @@ LEAF_ENTRY unsigned REC_LEAF_ENTRY(rec_state_t *s)
             } else if (key==APP_KEY_MENU && s->phase==PH_SELECT) s->phase=PH_CONFIRM;
             else if (key==APP_KEY_MENU && s->phase==PH_CONFIRM) {
                 s->previous=key;
-                s->error=ERR_FM; s->detail=0;
-                if (!rec_fm(a)) return rec_failed(s,LEAF_RECORD_UI);
+                s->error=ERR_MODULATION; s->detail=0;
+                if (!rec_receive(a,&s->modulation)) return rec_failed(s,LEAF_RECORD_UI);
                 s->error=ERR_NONE;
                 s->slot=s->first; s->next=0; s->job=JOB_PREPARE;
                 a->display_clear(); rec_line(a,"CHECK RANGE",3); a->blit_page(8);

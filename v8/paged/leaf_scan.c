@@ -17,22 +17,20 @@ LEAF_ENTRY unsigned REC_LEAF_ENTRY(rec_state_t *s)
     }
     bool tail=false;
     uint32_t first_frequency=0;
+    uint8_t first_modulation=RB_MOD_FM;
     for (unsigned i=0;i<RB_CLIPS;++i) {
         if (s->api->get_key()==APP_KEY_EXIT) { s->previous=APP_KEY_EXIT; return LEAF_HOME; }
         if (rec_load(s,i)) {
             if (tail) return rec_failed(s,ui);
-            if (!s->count) first_frequency=s->frequency;
+            if (!s->count) { first_frequency=s->frequency; first_modulation=s->modulation; }
             ++s->count;
         } else {
             uint32_t addr=rec_base(s)+RB_DATA_OFFSET+i*RB_STRIDE;
-            rec_page_t metadata;
-            if (!rec_page(s,addr+RB_META_OFFSET,&metadata)) return rec_failed(s,ui);
-            if (metadata.w[0]==RB_META_MAGIC && rec_sealed(&metadata) &&
-                metadata.w[4]!=(uint32_t)s->rate*1000u && rec_commit(s,addr+RB_COMMIT_OFFSET))
-                return rec_failed(s,ui);
+            /* A committed chunk must validate even at the end of a slot. */
+            if (rec_commit(s,addr+RB_COMMIT_OFFSET)) return rec_failed(s,ui);
             if (clear) {
                 if (!recorder_v8_flash_blank(&s->flash,addr,RB_STRIDE)) return rec_failed(s,ui);
-            } else if (tail && rec_commit(s,addr+RB_COMMIT_OFFSET)) return rec_failed(s,ui);
+            }
             tail=true;
         }
     }
@@ -40,6 +38,7 @@ LEAF_ENTRY unsigned REC_LEAF_ENTRY(rec_state_t *s)
     s->next=0;
     if (!s->count) { s->phase=PH_EMPTY; return LEAF_LIBRARY_UI; }
     s->frequency=first_frequency;
+    s->modulation=first_modulation;
     if (s->job==JOB_BROWSE) { s->phase=PH_IDLE; return LEAF_LIBRARY_UI; }
     return LEAF_LOAD;
 }

@@ -31,6 +31,13 @@
 #define RB_META_CRC         32u
 #define RB_MANIFEST_SIZE    36u
 #define RB_META_SIZE        36u
+#define RB_VERSION4         4u
+#define RB_MANIFEST_MAGIC4  UINT32_C(0x344d5256) /* VRM4 */
+#define RB_META_MAGIC4      UINT32_C(0x34435256) /* VRC4 */
+#define RB_META_CRC4        36u
+#define RB_META_SIZE4       40u
+#define RB_MOD_FM           0u
+#define RB_MOD_AM           1u
 
 /* All fields are u32 little-endian. IEEE reflected CRC32 uses initial and
  * final XOR FFFFFFFF. Unspecified control bytes remain FF.
@@ -39,7 +46,10 @@
  * Metadata: magic, version, sequence (one-based), sample count, sample rate,
  * payload bytes, frequency in 10 Hz, payload CRC, CRC of first 32 bytes.
  * Payload is programmed first, metadata second and exact A5 commit last.
- * A seal/commit occupies its own page with an otherwise erased tail. */
+ * A seal/commit occupies its own page with an otherwise erased tail.
+ * VRM4 uses the same manifest fields with magic/version 4. VRC4 appends
+ * modulation (0 FM, 1 AM) at offset 32, then CRC of the first 36 bytes.
+ * VRC3 has implicit FM modulation. Page and payload geometry is shared. */
 _Static_assert(RB_DATA_OFFSET + RB_CLIPS * RB_STRIDE == RB_SLOT_SIZE,
                "burst extents must fill thirty sectors");
 _Static_assert(RB_META_OFFSET == RB_PAYLOAD_BYTES &&

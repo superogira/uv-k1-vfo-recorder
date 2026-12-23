@@ -13,7 +13,7 @@ def inspect(path, cross='arm-none-eabi-'):
     assert fields[:4]==(b'FAP1',2,1,5)
     magic,hdr,abi,api,size,crc,entry,flags,name,version,vma,caps,assets,acrc=fields
     assert (entry,flags,vma,caps,assets,acrc)==(0,0x1001,0x20000280,0x98,0,0)
-    assert name.rstrip(b'\0')==b'Rx Recorder' and version.rstrip(b'\0')==b'0.2.6'
+    assert name.rstrip(b'\0')==b'Rx Recorder' and version.rstrip(b'\0')==b'0.2.7'
     body=data[64:]
     assert len(body)==size and zlib.crc32(body)==crc
     leaf_magic,root_crc,root_off,root_size,win_off,win_size,count=struct.unpack_from('<IIHHHHB3x',body)

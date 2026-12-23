@@ -18,9 +18,9 @@ static bool erased(const page_t *p,unsigned start)
     return true;
 }
 
-static bool sealed(const page_t *p)
+static bool sealed(const page_t *p,unsigned length)
 {
-    return p->w[8]==~crc(UINT32_MAX,p->b,32u) && erased(p,36u);
+    return p->w[length/4u]==~crc(UINT32_MAX,p->b,length) && erased(p,length+4u);
 }
 
 bool recorder_v8_flash_blank(recorder_v8_flash_t *f,uint32_t address,uint32_t size)
@@ -68,16 +68,19 @@ static bool committed(recorder_v8_flash_t *f,uint32_t address)
     return recorder_v8_flash_read(f,address,p.b,sizeof p) && p.b[0]==RB_COMMIT && erased(&p,1);
 }
 
-/* Destructive Clear requires the complete VRM3 layout and a dense valid prefix. */
+/* Destructive Clear requires a recognized layout and a dense valid prefix. */
 bool recorder_v8_flash_slot_owned(recorder_v8_flash_t *f,unsigned slot)
 {
     if (!recorder_v8_flash_slot_safe(f,slot)) return false;
     uint32_t base=RV8_SLOT_BASE+(slot-1u)*RV8_SLOT_SIZE;
     page_t p;
-    if (!recorder_v8_flash_read(f,base+RB_MANIFEST_OFFSET,p.b,sizeof p) ||
-        p.w[0]!=RB_MANIFEST_MAGIC || p.w[1]!=RB_VERSION || p.w[2]!=base ||
+    if (!recorder_v8_flash_read(f,base+RB_MANIFEST_OFFSET,p.b,sizeof p)) return false;
+    uint32_t version=p.w[1],rate=p.w[6];
+    if ((version!=RB_VERSION && version!=RB_VERSION4) ||
+        p.w[0]!=(version==RB_VERSION?RB_MANIFEST_MAGIC:RB_MANIFEST_MAGIC4) || p.w[2]!=base ||
         p.w[3]!=base+RB_DATA_OFFSET || p.w[4]!=RB_STRIDE || p.w[5]!=RB_CLIPS ||
-        p.w[6]!=RB_RATE || p.w[7]!=RB_CODEC || !sealed(&p) ||
+        (rate!=4000u && rate!=6000u && rate!=8000u) || p.w[7]!=RB_CODEC ||
+        !sealed(&p,RB_MANIFEST_CRC) ||
         !committed(f,base+RB_SEAL_OFFSET) ||
         !recorder_v8_flash_blank(f,base+RB_SEAL_OFFSET+RV8_PAGE_SIZE,
                                  RB_DATA_OFFSET-RB_SEAL_OFFSET-RV8_PAGE_SIZE)) return false;
@@ -90,9 +93,12 @@ bool recorder_v8_flash_slot_owned(recorder_v8_flash_t *f,unsigned slot)
             if (!recorder_v8_flash_blank(f,address,RB_STRIDE)) return false;
             continue;
         }
-        if (empty || p.w[0]!=RB_META_MAGIC || p.w[1]!=RB_VERSION || p.w[2]!=i+1u ||
-            p.w[3]!=RB_SAMPLES || p.w[4]!=RB_RATE || p.w[5]!=RB_PAYLOAD_BYTES ||
-            p.w[6]-1u>=RB_FREQ_LIMIT-1u || !sealed(&p) ||
+        unsigned length=version==RB_VERSION?RB_META_CRC:RB_META_CRC4;
+        if (empty || p.w[0]!=(version==RB_VERSION?RB_META_MAGIC:RB_META_MAGIC4) ||
+            p.w[1]!=version || p.w[2]!=i+1u ||
+            p.w[3]!=RB_SAMPLES || p.w[4]!=rate || p.w[5]!=RB_PAYLOAD_BYTES ||
+            p.w[6]-1u>=RB_FREQ_LIMIT-1u || !sealed(&p,length) ||
+            (version==RB_VERSION4 && p.w[8]>RB_MOD_AM) ||
             !committed(f,address+RB_COMMIT_OFFSET)) return false;
         uint32_t want=p.w[7],c=UINT32_MAX;
         for (unsigned off=0;off<RB_PAYLOAD_BYTES;off+=RV8_PAGE_SIZE) {

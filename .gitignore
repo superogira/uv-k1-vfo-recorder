@@ -8,6 +8,8 @@ withdrawn/
 dist/*
 !dist/0.2.6/
 !dist/0.2.6/**
+!dist/0.2.7/
+!dist/0.2.7/**
 
 # Python cache and local logs
 __pycache__/

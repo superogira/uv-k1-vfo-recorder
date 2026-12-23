@@ -138,7 +138,7 @@ LEAF_ENTRY unsigned REC_LEAF_ENTRY(rec_state_t *s)
 {
     uint16_t steps[89];
     expand_steps(steps);
-    s->api->display_clear(); rec_frequency(s,s->frequency,"FM");
+    s->api->display_clear(); rec_frequency(s,s->frequency,s->modulation==RB_MOD_AM?"AM":"FM");
     rec_tiny(s->api,"Library",0,18); rec_rate_label(s);
     rec_progress(s,s->next+1u,s->count); rec_line(s->api,"PLAYING",4);
     char gain[]={(char)('0'+s->gain),'x',0};

@@ -99,6 +99,8 @@ static unsigned capture(const app_api_t *a,uint8_t *clip,uint16_t *detail,uint32
         if ((RD(g)&PA4)==PA4 && RD(dac)==0x3fu && (RD(adc+0x38u)&31u)==4u) {
             /* A previous owner may leave EOC/OVR set. With ADC ownership
              * established, sample() clears and checks them before every start. */
+            /* Fusion configures UV-K1 AM demodulation separately and uses
+             * the FM AF output selector for both FM and AM VFOs. */
             a->set_af(APP_AF_FM);
             a->delay_ms(50u);
             a->audio_path(true);
@@ -138,15 +140,16 @@ static unsigned capture(const app_api_t *a,uint8_t *clip,uint16_t *detail,uint32
 
 LEAF_ENTRY unsigned REC_LEAF_ENTRY(rec_state_t *s)
 {
-    s->error=ERR_FM; s->detail=0;
-    s->frequency=rec_fm(s->api);
+    s->error=ERR_MODULATION; s->detail=0;
+    s->frequency=rec_receive(s->api,&s->modulation);
     if (!s->frequency) return rec_failed(s,LEAF_RECORD_UI);
     rec_replace_status(s->api,"RECORDING");
     s->api->blit_page(8);
     s->error=(uint8_t)capture(s->api,s->audio,&s->detail,rec_period(s));
     if (s->error) return rec_failed(s,LEAF_RECORD_UI);
-    if (rec_fm(s->api)!=s->frequency) {
-        s->error=ERR_FREQUENCY;
+    uint8_t modulation;
+    if (rec_receive(s->api,&modulation)!=s->frequency || modulation!=s->modulation) {
+        s->error=ERR_TUNING;
         return rec_failed(s,LEAF_RECORD_UI);
     }
     s->job=JOB_APPEND;

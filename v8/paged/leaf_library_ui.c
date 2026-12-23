@@ -11,7 +11,7 @@ LEAF_ENTRY unsigned REC_LEAF_ENTRY(rec_state_t *s)
             return LEAF_SCAN;
         }
         a->display_clear();
-        if (s->rate && s->count) rec_frequency(s,s->frequency,"FM");
+        if (s->rate && s->count) rec_frequency(s,s->frequency,s->modulation==RB_MOD_AM?"AM":"FM");
         else rec_line(a,"Recorder",0);
         rec_tiny(a,"Library",0,18);
         if (s->rate) rec_rate_label(s);
