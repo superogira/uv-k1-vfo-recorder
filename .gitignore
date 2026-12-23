@@ -1,11 +1,13 @@
 # Local build and test output
 build-*/
+build/
+v8/build/
 withdrawn/
 
-# Keep only the current installable package in source publication
+# Publish the current installation bundle
 dist/*
-!dist/0.1.4-beta.8/
-!dist/0.1.4-beta.8/**
+!dist/0.2.6/
+!dist/0.2.6/**
 
 # Python cache and local logs
 __pycache__/
