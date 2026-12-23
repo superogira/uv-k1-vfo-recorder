@@ -104,7 +104,7 @@ class ArmClear(ArmFixed):
         assert not self.wire and not self.wel and not self.remaining_busy
         assert not self.uc.reg_read(UC_ARM_REG_PRIMASK)
         frame = self.frames[-1][1] if self.frames else ()
-        if not frame or 'SCAN' in frame:
+        if not frame or 'SCAN' in frame or 'Rec. Clear' in frame:
             return NONE
         if 'CLEARING' in frame:
             assert self.confirmed

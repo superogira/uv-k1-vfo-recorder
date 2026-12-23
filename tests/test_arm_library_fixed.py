@@ -102,7 +102,7 @@ class ArmFixed(ArmLoud):
         assert not self.uc.reg_read(UC_ARM_REG_PRIMASK)
         if self.cancel_after is not None and len(self.reads) >= self.cancel_after:
             return EXIT
-        if not self.frames or 'SCAN' in self.frames[-1][1]:
+        if not self.frames or any(label in self.frames[-1][1] for label in ('SCAN', 'Rec. Library', 'Rec. Clear')):
             return NONE
         if self.pending_play:
             if self.menu_blits == len(self.frames):
