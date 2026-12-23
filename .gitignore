@@ -1,0 +1,19 @@
+# Local build and test output
+build-*/
+withdrawn/
+
+# Keep only the current installable package in source publication
+dist/*
+!dist/0.1.4-beta.8/
+!dist/0.1.4-beta.8/**
+
+# Python cache and local logs
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.log
+
+# Editor and OS files
+.DS_Store
+.vscode/
+.idea/
