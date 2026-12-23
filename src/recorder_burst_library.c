@@ -434,7 +434,7 @@ static void worker(const app_api_t *a)
         if (r.failed) goto done;
     }
     unsigned slot=3,gain=1;
-    const char *state="READY";
+    const char *state="U/D SEL M PLAY";
     while (true) {
         draw(a,state,slot,l.count[slot],gain);
         state="READY";

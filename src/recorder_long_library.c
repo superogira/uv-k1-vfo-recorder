@@ -713,7 +713,7 @@ __attribute__((noinline)) static void worker(const app_api_t *a)
     if (r.cancelled) goto done;
     if (r.failed) count = 0;
     unsigned sel = 0, gain = 1;
-    const char *state = "READY";
+    const char *state = "U/D SEL * CLR";
     bool confirm = false;
     while (true) {
         entry_t *e = &list[sel];
